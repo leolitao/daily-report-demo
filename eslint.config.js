@@ -22,4 +22,12 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ["public/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      globals: globals.browser,
+    },
+  },
 );
