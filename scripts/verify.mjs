@@ -39,6 +39,28 @@ try {
   const port = await waitForPort(child, () => stdout, () => stderr);
   const baseUrl = `http://127.0.0.1:${port}`;
 
+  const page = await getText(`${baseUrl}/`);
+  assert(page.status === 200, `GET / status ${page.status}`);
+  assert(page.contentType.includes("text/html"), `GET / content-type ${page.contentType}`);
+  assert(page.body.includes('id="report-form"'), "page contains report form");
+  assert(page.body.includes('id="filter-form"'), "page contains filters");
+  assert(page.body.includes('id="summary-preview"'), "page contains summary preview");
+  assert(page.body.includes("一键复制"), "page contains copy button");
+  console.log(`verify page: ${page.status} ${page.contentType} form+filter+summary+copy`);
+
+  const script = await getText(`${baseUrl}/app.js`);
+  assert(script.status === 200, `GET /app.js status ${script.status}`);
+  assert(script.contentType.includes("javascript"), `GET /app.js content-type ${script.contentType}`);
+  assert(script.body.includes("has-blocker"), "app.js applies blocker highlight");
+  assert(script.body.includes("/api/reports/summary"), "app.js loads summary API");
+  console.log(`verify asset: /app.js ${script.status} ${script.contentType}`);
+
+  const styles = await getText(`${baseUrl}/styles.css`);
+  assert(styles.status === 200, `GET /styles.css status ${styles.status}`);
+  assert(styles.contentType.includes("text/css"), `GET /styles.css content-type ${styles.contentType}`);
+  assert(styles.body.includes(".has-blocker"), "styles.css highlights blockers");
+  console.log(`verify asset: /styles.css ${styles.status} ${styles.contentType}`);
+
   const health = await getJson(`${baseUrl}/health`);
   assert(health.status === 200, `GET /health status ${health.status}`);
   assert(health.body.status === "ok", "GET /health body");
@@ -133,6 +155,15 @@ function assert(condition, message) {
 async function getJson(url) {
   const response = await fetch(url);
   return { status: response.status, body: await response.json() };
+}
+
+async function getText(url) {
+  const response = await fetch(url);
+  return {
+    status: response.status,
+    contentType: response.headers.get("content-type") ?? "",
+    body: await response.text(),
+  };
 }
 
 async function sendJson(url, method, body) {

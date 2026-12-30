@@ -7,6 +7,7 @@ import {
   parseReportQuery,
   requireDate,
 } from "./report.js";
+import { loadStaticAsset, resolvePublicDir } from "./static.js";
 import { ReportStore, resolveDataFile } from "./store.js";
 import { renderDailySummary } from "./summary.js";
 
@@ -31,11 +32,12 @@ export async function startDailyReportServer(
 ): Promise<DailyReportServer> {
   const dataFile = resolveDataFile(options.dataFile);
   const store = new ReportStore(dataFile);
+  const publicDir = resolvePublicDir(import.meta.url);
   const host = options.host ?? "127.0.0.1";
   const requestedPort = options.port ?? readPortFromEnv();
 
   const server = createServer((req, res) => {
-    void handleRequest(store, req, res);
+    void handleRequest(store, publicDir, req, res);
   });
 
   await listen(server, requestedPort, host);
@@ -56,11 +58,13 @@ export async function startDailyReportServer(
 
 async function handleRequest(
   store: ReportStore,
+  publicDir: string,
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
   try {
     const method = req.method ?? "GET";
+    const rawPath = pathnameFromRequest(req.url);
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const path = url.pathname;
 
@@ -93,6 +97,14 @@ async function handleRequest(
       const reports = await store.list({ date });
       sendText(res, 200, renderDailySummary(date, reports), "text/markdown; charset=utf-8");
       return;
+    }
+
+    if (method === "GET") {
+      const asset = await loadStaticAsset(rawPath, publicDir);
+      if (asset !== null) {
+        sendBuffer(res, 200, asset.body, asset.contentType);
+        return;
+      }
     }
 
     sendJson(res, 404, { error: "not found" });
@@ -143,11 +155,27 @@ function sendText(
   body: string,
   contentType: string,
 ): void {
+  sendBuffer(res, status, Buffer.from(body, "utf8"), contentType);
+}
+
+function sendBuffer(
+  res: ServerResponse,
+  status: number,
+  body: Buffer,
+  contentType: string,
+): void {
   res.writeHead(status, {
     "content-type": contentType,
-    "content-length": Buffer.byteLength(body),
+    "content-length": body.byteLength,
   });
   res.end(body);
+}
+
+function pathnameFromRequest(rawUrl: string | undefined): string {
+  const value = rawUrl ?? "/";
+  const queryIndex = value.indexOf("?");
+  const path = queryIndex === -1 ? value : value.slice(0, queryIndex);
+  return path.length > 0 ? path : "/";
 }
 
 function readPortFromEnv(): number {
